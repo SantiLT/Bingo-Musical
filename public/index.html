@@ -44,7 +44,7 @@ button:focus-visible,input:focus-visible{outline:3px solid var(--brass);outline-
 </head>
 <body><main id="app"></main>
 <script>
-const DB = "https://TU-PROYECTO-default-rtdb.firebaseio.com"; // <- pega aquí la URL de tu Realtime Database
+const DB = "https://bingo-musical-2de5d-default-rtdb.firebaseio.com"; // <- pega aquí la URL de tu Realtime Database
 const $=s=>document.querySelector(s),app=$("#app");
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const dbq=(p,m="GET",b)=>fetch(`${DB}/${p}.json`,{method:m,body:b===undefined?undefined:JSON.stringify(b)}).then(r=>r.json());
