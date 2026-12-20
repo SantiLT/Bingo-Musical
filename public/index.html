@@ -37,16 +37,19 @@ button:focus-visible,input:focus-visible{outline:3px solid var(--brass);outline-
 .cell.on{background:var(--cran);color:#fff;border-color:var(--cran)}.cell.free{background:var(--brass);color:#10211a;font-weight:800}
 .cell.called{box-shadow:inset 0 0 0 2px var(--brass)}
 .hist{display:flex;flex-wrap:wrap;gap:6px}.hist span{border:1px solid var(--line);border-radius:99px;padding:2px 10px;font-size:.8rem}
+#emb{margin:12px 0}
 </style>
+<script>window.onSpotifyIframeApiReady=a=>{window.SPAPI=a;window.mkEmbed&&mkEmbed()}</script>
+<script src="https://open.spotify.com/embed/iframe-api/v1" async></script>
 </head>
 <body><main id="app"></main>
 <script>
-const DB = "https://bingo-musical-2de5d-default-rtdb.firebaseio.com"; // <- pega aquí la URL de tu Realtime Database
+const DB = "https://TU-PROYECTO-default-rtdb.firebaseio.com"; // <- pega aquí la URL de tu Realtime Database
 const $=s=>document.querySelector(s),app=$("#app");
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const dbq=(p,m="GET",b)=>fetch(`${DB}/${p}.json`,{method:m,body:b===undefined?undefined:JSON.stringify(b)}).then(r=>r.json());
 const uid=localStorage.bingoUid||(localStorage.bingoUid=Math.random().toString(36).slice(2,10));
-let name=localStorage.bingoName||"",code="",R=null,mine=[],phase="",marks=new Set(),card=null,timer=null,sTimer=null;
+let ctrl=null,name=localStorage.bingoName||"",code="",R=null,mine=[],phase="",marks=new Set(),card=null,timer=null,sTimer=null;
 const arr=o=>o?(Array.isArray(o)?o:Object.values(o)):[];
 const players=()=>Object.entries(R.players||{}).map(([id,p])=>({id,name:p.name,songs:arr(p.songs)}));
 const isHost=()=>R&&R.host===uid;
@@ -87,7 +90,7 @@ async function poll(){R=await dbq("rooms/"+code);if(!R)return home();
 }
 
 /* ---------- Sala de espera ---------- */
-function buildLobby(){
+function buildLobby(){ctrl=null;
   app.innerHTML=`<h1>Sala de espera</h1><div class="box"><div class="mute" style="text-align:center">Código de la sala</div><div class="code">${esc(code)}</div></div>
   <div class="box"><h2>Jugadores</h2><div id="pl"></div></div>
   <div class="box"><h2>Busca tus canciones</h2><input id="q" placeholder="Escribe parte del título…" autocomplete="off"><div id="sug"></div>
@@ -112,38 +115,38 @@ async function importPl(){
     addSongs(j);m.textContent=`${j.length} canciones leídas ✓`}catch(e){m.textContent=e.message+" Puedes usar el buscador."}
 }
 function addSongs(list){
-  const have=new Set(mine.map(s=>s.toLowerCase()));
-  list.forEach(t=>{const s=`${t.name} - ${t.artists}`.slice(0,90);if(!have.has(s.toLowerCase())){have.add(s.toLowerCase());mine.push(s)}});
+  const have=new Set(mine.map(s=>s.i));
+  list.forEach(t=>{if(t.id&&!have.has(t.id)){have.add(t.id);mine.push({i:t.id,t:`${t.name} - ${t.artists}`.slice(0,90)})}});
   saveMine();renderMine();
 }
 const saveMine=()=>dbq(`rooms/${code}/players/${uid}/songs`,"PUT",mine);
 function renderMine(){
   const c=$("#mine");if(!c)return;
-  c.innerHTML=mine.map((s,i)=>`<div class="chip"><span>${esc(s)}</span><b data-r="${i}" title="Quitar">✕</b></div>`).join("")||'<span class="mute">Aún no agregaste canciones.</span>';
+  c.innerHTML=mine.map((s,i)=>`<div class="chip"><span>${esc(s.t)}</span><b data-r="${i}" title="Quitar">✕</b></div>`).join("")||'<span class="mute">Aún no agregaste canciones.</span>';
   c.querySelectorAll("[data-r]").forEach(b=>b.onclick=()=>{mine.splice(+b.dataset.r,1);saveMine();renderMine()});
 }
 function patchLobby(){
   const ps=players();
   $("#pl").innerHTML=ps.map(p=>`<div class="pl"><span>${esc(p.name)}${p.id===R.host?" (anfitrión)":""}</span><span class="mute">${p.id===uid?mine.length:p.songs.length} canciones</span></div>`).join("");
-  const pool=new Set(ps.flatMap(p=>p.id===uid?mine:p.songs).map(s=>s.toLowerCase())).size,hb=$("#hostbox");
+  const pool=new Set(ps.flatMap(p=>p.id===uid?mine:p.songs).map(s=>s.i)).size,hb=$("#hostbox");
   if(!isHost()){hb.innerHTML='<p class="mute">Esperando a que el anfitrión genere los cartones…</p>';return}
   if(!$("#go"))hb.innerHTML=`<div class="box"><h2>Anfitrión</h2><p class="mute" id="pc"></p><button id="go" class="red">Generar cartones y empezar</button></div>`;
   $("#pc").textContent=`Hay ${pool} canciones distintas. Mínimo 9; con 25 o más, cartones de 5×5.`;$("#go").disabled=pool<9;
-  $("#go").onclick=async()=>{const m=new Map();ps.forEach(p=>(p.id===uid?mine:p.songs).forEach(s=>m.set(s.toLowerCase(),s)));
+  $("#go").onclick=async()=>{const m=new Map();ps.forEach(p=>(p.id===uid?mine:p.songs).forEach(s=>m.set(s.i,s)));
     await dbq("rooms/"+code,"PATCH",{status:"play",pool:[...m.values()],seed:Date.now(),called:[],claims:null});poll()};
 }
 
 /* ---------- Partida ---------- */
 function buildPlay(){
   marks=new Set();card=null;
-  app.innerHTML=`<h1>¡A jugar!</h1><div class="now" id="now"></div><div id="hostc" style="margin:12px 0"></div><div class="grid" id="grid"></div>
+  app.innerHTML=`<h1>¡A jugar!</h1><div class="now" id="now"></div>${isHost()?'<div id="emb"><div id="embed-iframe"></div></div>':""}<div id="hostc" style="margin:12px 0"></div><div class="grid" id="grid"></div>
   <div class="row" style="margin-top:12px"><button class="red" id="bg">¡Bingo!</button><span class="msg" id="bm"></span></div>
   <div class="box"><h2>Ya sonaron</h2><div class="hist" id="hist"></div></div><div class="box"><h2>Cantos de bingo</h2><div id="cl" class="mute"></div></div>`;
-  $("#bg").onclick=claim;
+  $("#bg").onclick=claim;ctrl=null;mkEmbed();
 }
 function lines(n){const L=[],k=[...Array(n).keys()];k.forEach(i=>{L.push(k.map(j=>i*n+j));L.push(k.map(j=>j*n+i))});L.push(k.map(i=>i*n+i));L.push(k.map(i=>i*n+n-1-i));return L}
 function claim(){
-  const called=arr(R.called),ok=i=>card.cells[i]===null||(marks.has(i)&&called.includes(card.cells[i]));
+  const called=arr(R.called),ok=i=>card.cells[i]===null||(marks.has(i)&&called.includes(card.cells[i].i));
   const full=card.cells.every((_,i)=>ok(i)),line=lines(card.n).some(l=>l.every(ok));
   if(!line&&!full){$("#bm").textContent="Todavía no tienes una línea con canciones que ya sonaron.";return}
   dbq(`rooms/${code}/claims/${uid}`,"PUT",{name,kind:full?"Cartón lleno":"Línea",at:Date.now()});$("#bm").textContent="¡Enviado!";
@@ -151,20 +154,28 @@ function claim(){
 function patchPlay(){
   const pool=arr(R.pool),called=arr(R.called);
   if(!card||card.seed!==R.seed){card=makeCard(pool,R.seed);marks=new Set()}
-  const last=called[called.length-1];
-  $("#now").innerHTML=last?`<span class="mute">Está sonando</span><b>${esc(last)}</b>`:'<span class="mute">Esperando la primera canción…</span>';
-  $("#hist").innerHTML=called.slice().reverse().map(s=>`<span>${esc(s)}</span>`).join("")||'<span class="mute">—</span>';
+  const by=Object.fromEntries(pool.map(s=>[s.i,s])),last=by[called[called.length-1]];
+  $("#now").innerHTML=last?`<span class="mute">Está sonando</span><b>${esc(last.t)}</b>`:'<span class="mute">Esperando la primera canción…</span>';
+  $("#hist").innerHTML=called.slice().reverse().map(id=>`<span>${esc(by[id]?.t||"")}</span>`).join("")||'<span class="mute">—</span>';
   const g=$("#grid");g.style.gridTemplateColumns=`repeat(${card.n},1fr)`;
-  g.innerHTML=card.cells.map((s,i)=>s===null?'<div class="cell free">Libre</div>':`<div class="cell${marks.has(i)&&called.includes(s)?" on":""}${called.includes(s)&&!marks.has(i)?" called":""}" data-i="${i}">${esc(s)}</div>`).join("");
-  g.querySelectorAll("[data-i]").forEach(el=>el.onclick=()=>{const i=+el.dataset.i;if(!called.includes(card.cells[i]))return;marks.has(i)?marks.delete(i):marks.add(i);patchPlay()});
+  g.innerHTML=card.cells.map((s,i)=>s===null?'<div class="cell free">Libre</div>':`<div class="cell${marks.has(i)&&called.includes(s.i)?" on":""}${called.includes(s.i)&&!marks.has(i)?" called":""}" data-i="${i}">${esc(s.t)}</div>`).join("");
+  g.querySelectorAll("[data-i]").forEach(el=>el.onclick=()=>{const i=+el.dataset.i;if(!called.includes(card.cells[i].i))return;marks.has(i)?marks.delete(i):marks.add(i);patchPlay()});
   const cl=Object.values(R.claims||{}).sort((a,b)=>a.at-b.at);
   $("#cl").innerHTML=cl.map(x=>`<div><b>${esc(x.name)}</b>: ${esc(x.kind)}</div>`).join("")||"Nadie todavía.";
   const h=$("#hostc");
-  if(isHost()){const left=pool.filter(s=>!called.includes(s));
-    h.innerHTML=`<div class="row"><button id="nx" ${left.length?"":"disabled"}>Sacar canción (${left.length} restantes)</button><button class="ghost" id="rs">Volver a la sala</button></div>`;
-    $("#nx").onclick=async()=>{await dbq(`rooms/${code}/called`,"PUT",[...called,left[Math.floor(Math.random()*left.length)]]);poll()};
-    $("#rs").onclick=async()=>{await dbq("rooms/"+code,"PATCH",{status:"lobby",called:null,claims:null});poll()};
+  if(isHost()){const left=pool.filter(s=>!called.includes(s.i));
+    h.innerHTML=`<div class="row"><button id="nx" ${left.length?"":"disabled"}>Siguiente canción (${left.length} restantes)</button><button class="ghost" id="tg">Pausa / Seguir</button><button class="ghost" id="rs">Volver a la sala</button></div>`;
+    $("#nx").onclick=()=>{const s=left[Math.floor(Math.random()*left.length)];playTrack(s.i);dbq(`rooms/${code}/called`,"PUT",[...called,s.i]).then(poll)};
+    $("#tg").onclick=()=>ctrl&&ctrl.togglePlay();
+    $("#rs").onclick=async()=>{ctrl&&ctrl.pause();await dbq("rooms/"+code,"PATCH",{status:"lobby",called:null,claims:null});poll()};
   }else h.innerHTML="";
 }
+/* ---------- Reproductor (solo anfitrión) ---------- */
+function mkEmbed(){
+  const el=$("#embed-iframe"),first=R&&arr(R.pool)[0];
+  if(!window.SPAPI||!el||ctrl||!first)return;
+  window.SPAPI.createController(el,{width:"100%",height:152,uri:"spotify:track:"+first.i},c=>{ctrl=c});
+}
+function playTrack(id){if(!ctrl)return;ctrl.loadUri("spotify:track:"+id);ctrl.play()}
 home();
 </script></body></html>
